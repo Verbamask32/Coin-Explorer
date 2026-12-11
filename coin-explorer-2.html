@@ -1,0 +1,690 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Coin Explorer</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+    background: #87b9df;
+}
+
+#ui {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 2;
+    color: white;
+    background: rgba(15,25,35,0.88);
+    padding: 16px 22px;
+    border-radius: 12px;
+}
+
+#ui h2 {
+    margin: 0 0 8px;
+    color: #ffe66d;
+}
+
+#score {
+    font-size: 22px;
+    font-weight: bold;
+}
+
+#controls {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    z-index: 2;
+    color: white;
+    background: rgba(15,25,35,0.88);
+    padding: 12px 18px;
+    border-radius: 10px;
+    line-height: 1.6;
+}
+
+#message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%);
+    z-index: 5;
+    width: min(90%,400px);
+    padding: 30px;
+    text-align: center;
+    color: white;
+    background: rgba(15,25,35,0.95);
+    border-radius: 16px;
+}
+
+#message h1 {
+    color: #ffe66d;
+}
+
+button {
+    padding: 13px 25px;
+    border: none;
+    border-radius: 8px;
+    background: #ffe66d;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #fff09c;
+}
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+    <h2>COIN EXPLORER</h2>
+    <div id="score">Moedas: 0 / 10</div>
+</div>
+
+<div id="controls">
+    <b>CONTROLES</b><br>
+    W A S D: movimentar<br>
+    Setas: movimentar<br>
+    Colete todas as 10 moedas!
+</div>
+
+<div id="message">
+    <h1>3D COIN EXPLORER</h1>
+    <p>Explore o mundo e encontre as 10 moedas!</p>
+    <button onclick="startGame()">JOGAR</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+
+// ======================================
+// CENA E CÂMERA
+// ======================================
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x87b9df);
+scene.fog = new THREE.Fog(0x87b9df, 45, 100);
+
+const camera = new THREE.PerspectiveCamera(
+    65,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    200
+);
+
+const renderer = new THREE.WebGLRenderer({
+    antialias: true
+});
+
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+// CORREÇÃO DA ILUMINAÇÃO
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.75;
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+document.body.appendChild(renderer.domElement);
+
+// ======================================
+// ILUMINAÇÃO
+// ======================================
+
+const ambient = new THREE.HemisphereLight(
+    0xffffff,
+    0x445533,
+    0.65
+);
+
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(
+    0xfff3d6,
+    1.0
+);
+
+sun.position.set(15, 25, 10);
+sun.castShadow = true;
+
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -35;
+sun.shadow.camera.right = 35;
+sun.shadow.camera.top = 35;
+sun.shadow.camera.bottom = -35;
+sun.shadow.bias = -0.0005;
+
+scene.add(sun);
+
+// ======================================
+// CHÃO
+// ======================================
+
+const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(90, 90),
+    new THREE.MeshStandardMaterial({
+        color: 0x397d35,
+        roughness: 1
+    })
+);
+
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+
+scene.add(ground);
+
+// ======================================
+// PERSONAGEM
+// ======================================
+
+const player = new THREE.Group();
+
+scene.add(player);
+
+const blueMaterial = new THREE.MeshStandardMaterial({
+    color: 0x1856a0,
+    roughness: 1
+});
+
+const skinMaterial = new THREE.MeshStandardMaterial({
+    color: 0xc98d68,
+    roughness: 1
+});
+
+const pantsMaterial = new THREE.MeshStandardMaterial({
+    color: 0x20232b,
+    roughness: 1
+});
+
+const blackMaterial = new THREE.MeshStandardMaterial({
+    color: 0x252525
+});
+
+// Corpo
+
+const body = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1.3, 0.6),
+    blueMaterial
+);
+
+body.position.y = 1.35;
+body.castShadow = true;
+player.add(body);
+
+// Cabeça
+
+const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.85, 0.85, 0.85),
+    skinMaterial
+);
+
+head.position.y = 2.45;
+head.castShadow = true;
+player.add(head);
+
+// Olhos
+
+for (const x of [-0.2, 0.2]) {
+
+    const eye = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.12, 0.05),
+        blackMaterial
+    );
+
+    eye.position.set(x, 2.5, 0.43);
+    player.add(eye);
+}
+
+// Boca
+
+const mouth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.25, 0.07, 0.04),
+    new THREE.MeshStandardMaterial({color: 0x8b4639})
+);
+
+mouth.position.set(0, 2.29, 0.44);
+player.add(mouth);
+
+// Braços
+
+const arms = [];
+
+for (const x of [-0.7, 0.7]) {
+
+    const arm = new THREE.Group();
+
+    const sleeve = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.7, 0.4),
+        blueMaterial
+    );
+
+    sleeve.position.y = -0.15;
+
+    const hand = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.7, 0.4),
+        skinMaterial
+    );
+
+    hand.position.y = -0.85;
+
+    arm.add(sleeve, hand);
+
+    arm.position.set(x, 1.8, 0);
+
+    player.add(arm);
+    arms.push(arm);
+}
+
+// Pernas
+
+const legs = [];
+
+for (const x of [-0.25, 0.25]) {
+
+    const leg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.8, 0.4),
+        pantsMaterial
+    );
+
+    leg.position.set(x, 0.4, 0);
+    leg.castShadow = true;
+
+    player.add(leg);
+    legs.push(leg);
+}
+
+// ======================================
+// ÁRVORES
+// ======================================
+
+function createTree(x, z) {
+
+    const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.3, 2, 6),
+        new THREE.MeshStandardMaterial({
+            color: 0x704522,
+            roughness: 1
+        })
+    );
+
+    trunk.position.set(x, 1, z);
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+
+    scene.add(trunk);
+
+    const leaves = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 2.2, 2.2),
+        new THREE.MeshStandardMaterial({
+            color: 0x247b32,
+            roughness: 1
+        })
+    );
+
+    leaves.position.set(x, 2.9, z);
+    leaves.castShadow = true;
+    leaves.receiveShadow = true;
+
+    scene.add(leaves);
+}
+
+const treePositions = [
+    [-10,-10], [-10,10],
+    [10,-10], [10,10],
+    [-17,0], [17,0],
+    [0,-17], [0,17],
+    [-7,16], [8,-17],
+    [17,8], [-17,-7]
+];
+
+treePositions.forEach(p => createTree(p[0],p[1]));
+
+// ======================================
+// OBSTÁCULOS
+// ======================================
+
+const obstacles = [];
+
+const obstaclePositions = [
+    [5,5], [-5,5], [5,-5],
+    [-5,-5], [12,4], [-12,-4],
+    [8,12], [-9,-12]
+];
+
+obstaclePositions.forEach(p => {
+
+    const block = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7,1.7,1.7),
+        new THREE.MeshStandardMaterial({
+            color: 0x777777,
+            roughness: 1
+        })
+    );
+
+    block.position.set(p[0],0.85,p[1]);
+    block.castShadow = true;
+    block.receiveShadow = true;
+
+    scene.add(block);
+    obstacles.push(block);
+});
+
+// ======================================
+// MOEDAS
+// ======================================
+
+const coins = [];
+
+const coinMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffd000,
+    metalness: 0.35,
+    roughness: 0.4,
+    emissive: 0x664400
+});
+
+const coinPositions = [
+    [3,0], [-3,0], [0,5], [0,-5],
+    [8,0], [-8,0], [0,10], [0,-10],
+    [12,8], [-12,8]
+];
+
+coinPositions.forEach(p => {
+
+    const coin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45,0.45,0.12,24),
+        coinMaterial
+    );
+
+    coin.rotation.x = Math.PI / 2;
+    coin.position.set(p[0],1,p[1]);
+    coin.castShadow = true;
+
+    scene.add(coin);
+    coins.push(coin);
+});
+
+// ======================================
+// CONTROLES WASD E SETAS
+// ======================================
+
+const keys = {};
+
+const keyMap = {
+    KeyW: "w",
+    KeyA: "a",
+    KeyS: "s",
+    KeyD: "d",
+    ArrowUp: "w",
+    ArrowLeft: "a",
+    ArrowDown: "s",
+    ArrowRight: "d"
+};
+
+window.addEventListener("keydown", function(e) {
+
+    const key = keyMap[e.code];
+
+    if (key) {
+        e.preventDefault();
+        keys[key] = true;
+    }
+
+});
+
+window.addEventListener("keyup", function(e) {
+
+    const key = keyMap[e.code];
+
+    if (key) {
+        keys[key] = false;
+    }
+
+});
+
+window.addEventListener("blur", function() {
+
+    Object.keys(keys).forEach(key => keys[key] = false);
+
+});
+
+// ======================================
+// VARIÁVEIS
+// ======================================
+
+let score = 0;
+let playing = false;
+let speed = 7;
+
+const clock = new THREE.Clock();
+
+const message = document.getElementById("message");
+const scoreDisplay = document.getElementById("score");
+
+// ======================================
+// INICIAR
+// ======================================
+
+function startGame() {
+
+    score = 0;
+    playing = true;
+
+    player.position.set(0,0,0);
+    player.rotation.y = 0;
+
+    coins.forEach(c => c.visible = true);
+
+    scoreDisplay.textContent = "Moedas: 0 / 10";
+
+    message.style.display = "none";
+
+    clock.getDelta();
+}
+
+// ======================================
+// MOVIMENTAÇÃO
+// ======================================
+
+function movePlayer(delta) {
+
+    let dx = 0;
+    let dz = 0;
+
+    if (keys.w) dz -= 1;
+    if (keys.s) dz += 1;
+    if (keys.a) dx -= 1;
+    if (keys.d) dx += 1;
+
+    if (dx === 0 && dz === 0) {
+
+        legs.forEach(l => l.rotation.x = 0);
+        arms.forEach(a => a.rotation.x = 0);
+
+        return;
+    }
+
+    const length = Math.hypot(dx,dz);
+
+    dx /= length;
+    dz /= length;
+
+    const movement = speed * delta;
+
+    const nextX = player.position.x + dx * movement;
+    const nextZ = player.position.z + dz * movement;
+
+    let canX = Math.abs(nextX) < 38;
+    let canZ = Math.abs(nextZ) < 38;
+
+    obstacles.forEach(o => {
+
+        const ox = o.position.x;
+        const oz = o.position.z;
+
+        if (
+            Math.abs(nextX-ox) < 1.35 &&
+            Math.abs(player.position.z-oz) < 1.35
+        ) canX = false;
+
+        if (
+            Math.abs(player.position.x-ox) < 1.35 &&
+            Math.abs(nextZ-oz) < 1.35
+        ) canZ = false;
+
+    });
+
+    if (canX) player.position.x = nextX;
+    if (canZ) player.position.z = nextZ;
+
+    player.rotation.y = Math.atan2(dx,dz);
+
+    const animation = Math.sin(performance.now()*0.012);
+
+    legs[0].rotation.x = animation*0.5;
+    legs[1].rotation.x = -animation*0.5;
+
+    arms[0].rotation.x = -animation*0.4;
+    arms[1].rotation.x = animation*0.4;
+}
+
+// ======================================
+// COLETAR MOEDAS
+// ======================================
+
+function collectCoins() {
+
+    coins.forEach(coin => {
+
+        if (!coin.visible) return;
+
+        const dx = player.position.x-coin.position.x;
+        const dz = player.position.z-coin.position.z;
+
+        const distance = Math.hypot(dx,dz);
+
+        if (distance < 1.3) {
+
+            coin.visible = false;
+            score++;
+
+            scoreDisplay.textContent =
+                "Moedas: "+score+" / 10";
+
+            if (score === 10) winGame();
+
+        }
+
+    });
+
+}
+
+// ======================================
+// VITÓRIA
+// ======================================
+
+function winGame() {
+
+    playing = false;
+
+    message.innerHTML = `
+        <h1>PARABÉNS!</h1>
+        <p>Você coletou todas as 10 moedas!</p>
+        <button onclick="startGame()">JOGAR NOVAMENTE</button>
+    `;
+
+    message.style.display = "block";
+
+}
+
+// ======================================
+// CÂMERA
+// ======================================
+
+function updateCamera(delta) {
+
+    const desiredPosition = new THREE.Vector3(
+        player.position.x,
+        8,
+        player.position.z + 11
+    );
+
+    const smooth = 1-Math.exp(-5*delta);
+
+    camera.position.lerp(desiredPosition,smooth);
+
+    camera.lookAt(
+        player.position.x,
+        1,
+        player.position.z
+    );
+
+}
+
+// ======================================
+// ANIMAÇÃO
+// ======================================
+
+function animate() {
+
+    requestAnimationFrame(animate);
+
+    const delta = Math.min(clock.getDelta(),0.05);
+
+    if (playing) {
+
+        movePlayer(delta);
+        collectCoins();
+
+        coins.forEach((coin,index) => {
+
+            if (!coin.visible) return;
+
+            coin.rotation.y += delta*2.5;
+
+            coin.position.y =
+                1+Math.sin(performance.now()*0.003+index)*0.12;
+
+        });
+
+    }
+
+    updateCamera(delta);
+
+    renderer.render(scene,camera);
+
+}
+
+// ======================================
+// AJUSTE DA TELA
+// ======================================
+
+window.addEventListener("resize", function() {
+
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(
+        window.innerWidth,
+        window.innerHeight
+    );
+
+});
+
+animate();
+
+</script>
+
+</body>
+</html>
